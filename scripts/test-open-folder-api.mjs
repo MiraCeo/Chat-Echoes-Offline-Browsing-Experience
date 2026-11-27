@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import {mkdtemp,mkdir,writeFile,rm,symlink} from 'node:fs/promises';import {join,resolve} from 'node:path';import {createServer} from 'node:http';
 import {openFolderMiddleware,resolveChatFolder} from './open-folder-api.mjs';
-await mkdir('data/private',{recursive:true});const root=await mkdtemp('data/private/open-folder-test-');const id='6a606f18-e6e0-83ee-b3c3-6c74f720a853',capture='2026-09-15T15-18-32.338Z';
+await mkdir('data/private',{recursive:true});const root=await mkdtemp('data/private/open-folder-test-');const id='11111111-1111-4111-8111-111111111111',capture='2026-09-15T15-18-32.338Z';
 let server;const opened=[];
 try{
  const folder=join(root,'archive/chatgpt-share',id,capture);await mkdir(folder,{recursive:true});await writeFile(join(folder,'conversation.ceobe.json'),'{}');

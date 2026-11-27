@@ -8,6 +8,13 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  // 从记忆视图里取一个真实会话，而不是把会话 ID 写死在仓库里。
+  // 只能从记忆里有条目的会话里选：时间线索引里新增的会话可能还没进内核。
+  const memory = await (await page.request.get(base + 'memory-data.json')).json();
+  const entry = (memory.sessions || []).find(item => item.id);
+  assert.ok(entry, '记忆视图里应有可用会话');
+  const target = entry.id;
+  const group = entry.group || 'g1';
 
   for (const width of [420, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -31,13 +38,13 @@ try {
     await page.waitForSelector('.ceobe-timeline-row');
     assert.equal(await overflow(), false, `${width}: 时间线不应横向溢出`);
 
-    await page.goto(base + 'conversations/6ae4e806-327c-83ec-909b-022374081dc1.html', { waitUntil: 'networkidle' });
+    await page.goto(base + `conversations/${target}.html`, { waitUntil: 'networkidle' });
     const readerEntry = width <= 640 ? '[data-reader-memory-mobile]' : '[data-reader-memory]';
     await page.waitForSelector(readerEntry);
     assert.equal(await overflow(), false, `${width}: 会话页不应横向溢出`);
     assert.ok(await page.locator(readerEntry).isVisible(), `${width}: 本会话记忆入口应可见`);
 
-    await page.goto(base + 'memory.html?group=g1&session=6ae4e806-327c-83ec-909b-022374081dc1', { waitUntil: 'networkidle' });
+    await page.goto(base + `memory.html?group=${group}&session=${target}`, { waitUntil: 'networkidle' });
     await page.waitForSelector('.ceobe-event-tree');
     assert.equal(await overflow(), false, `${width}: L4 事件树不应横向溢出`);
     if (width <= 720) {

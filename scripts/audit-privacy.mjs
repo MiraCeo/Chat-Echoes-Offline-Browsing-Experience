@@ -47,6 +47,25 @@ const shellIds = [...new Set([...shell.matchAll(/chatgpt\.com\/c\/([0-9a-f-]{36}
   .filter(id => !SYNTHETIC.test(id));
 if (shellIds.length) add('error', 'template-catalog', `official-templates/shell.html: ${shellIds.length} 个真实会话 ID`);
 
+// 2b. 跟踪文件里出现档案中真实存在的会话 ID。测试只需要「一个」会话 ID，
+// 用 1111… 这类合成值即可；写真实值是把私有会话标识带进了仓库。
+const archiveMapPath = join(projectRoot, 'data/private/memory-kernel/source/overlay/archive-map.json');
+const archiveMap = JSON.parse(await readFile(archiveMapPath, 'utf8').catch(() => 'null'));
+if (archiveMap?.sessions) {
+  const realIds = new Map(archiveMap.sessions.map(session => [session.id, session.title]));
+  const tracked = spawnSync('git', ['ls-files'], { cwd: projectRoot, encoding: 'utf8' }).stdout
+    .trim().split('\n').filter(Boolean);
+  for (const file of tracked.filter(name => /\.(mjs|js|py|json|html|md)$/.test(name))) {
+    const text = await readFile(join(projectRoot, file), 'utf8').catch(() => '');
+    for (const [id, title] of realIds) {
+      const index = text.indexOf(id);
+      if (index < 0) continue;
+      const line = text.slice(0, index).split('\n').length;
+      add('error', 'real-session-id', `${file}:${line} ${id.slice(0, 8)}「${title}」`);
+    }
+  }
+}
+
 // 3. 第三方昵称与内推关系。
 for (const file of files.filter(name => /^(docs|scripts|tests)\//.test(name) && /\.(md|mjs|py)$/.test(name))) {
   if (file === 'scripts/audit-privacy.mjs') continue; // 本脚本自己写着这些词

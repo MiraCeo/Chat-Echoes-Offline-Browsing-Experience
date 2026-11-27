@@ -23,7 +23,8 @@ try {
   assert.match(await status.innerText(), /链接格式不正确/);
   assert.equal(await input.getAttribute('aria-invalid'), 'true');
 
-  const valid = 'https://chatgpt.com/share/6a9ffe9f-8af8-83ee-adba-62f5d99b2e15';
+  // 这里只验证粘贴格式与提交状态，用合成 UUID；真实导入走 CEOBE_TEST_SHARE_URL。
+  const valid = 'https://chatgpt.com/share/11111111-1111-4111-8111-111111111111';
   await input.fill('');
   await input.evaluate((element, url) => {
     element.focus();
