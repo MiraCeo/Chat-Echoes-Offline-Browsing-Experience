@@ -57,7 +57,8 @@
     "search:unified": "node scripts/build-unified-search.mjs",
     "memory:mcp": "node scripts/memory-mcp.mjs",
     "kernel:snapshot": "node scripts/kernel-snapshot.mjs",
-    "memory:entity-index": "node scripts/memory-entity-index.mjs"
+    "memory:entity-index": "node scripts/memory-entity-index.mjs",
+    "audit:privacy": "node scripts/audit-privacy.mjs"
   },
   "dependencies": {
     "dompurify": "^3.2.6",
