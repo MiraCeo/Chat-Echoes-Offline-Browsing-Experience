@@ -33,7 +33,7 @@ const EPISTEMIC = { current: 'stated', unresolved: 'unverified', historical: 'st
 const EPISTEMIC_LABELS = { stated: '自述', observed: '观察', unverified: '待核实' };
 
 /** Gather L3.1 blocks, L3 mainlines, community reports and L5 open items. */
-export async function assembleProfile(root, { group = 'g1', topReports = 12 } = {}) {
+export async function assembleProfile(root, { group = 'g1', topReports = 12, recentCount = 8 } = {}) {
   const source = sourceRoot(root);
   const bank = await readJson(join(source, `overlay/l3.1-${group}.v2.json`));
   const l3 = await readJson(join(source, `overlay/l3-${group}.v2.json`));
@@ -44,9 +44,23 @@ export async function assembleProfile(root, { group = 'g1', topReports = 12 } = 
   const reports = [];
   for (const file of reportFiles) {
     const report = await readJson(join(dir, file));
-    if (report?.community) reports.push(report);
+    if (!report?.community) continue;
+    // 社区的时间范围在 report-input 里，用来保证近期的事件不被高分的旧报告挤掉。
+    const input = await readJson(join(dir, `report-input-${report.community}.json`));
+    report.to = input?.community?.to || null;
+    report.from = input?.community?.from || null;
+    reports.push(report);
   }
   reports.sort((a, b) => (b.rank || 0) - (a.rank || 0));
+  // 只按分数取前 N 会把最近半个月全挤出去（旧报告分更高）。近期事件对「接手的人」
+  // 更重要，所以先按日期留一段名额，其余再按分数补。
+  const byRecency = [...reports].sort((a, b) => String(b.to || '').localeCompare(String(a.to || '')));
+  const chosen = [];
+  const add = report => { if (report && !chosen.includes(report)) chosen.push(report); };
+  for (const report of byRecency.slice(0, recentCount)) add(report);
+  for (const report of reports) { if (chosen.length >= topReports + recentCount) break; add(report); }
+  reports.length = 0;
+  reports.push(...chosen);
 
   const blocks = {};
   for (const key of Object.keys(BLOCK_LABELS)) {
@@ -82,12 +96,14 @@ export async function assembleProfile(root, { group = 'g1', topReports = 12 } = 
     do_not_infer: (tree?.nodes || [])
       .filter(node => node.do_not_infer)
       .map(node => ({ n: node.n, text: node.x, why: node.why || null, thread: node.thread || null })),
-    reports: reports.slice(0, topReports).map(report => ({
+    reports: reports.slice(0, topReports + recentCount).map(report => ({
       community: report.community,
       title: report.title,
       summary: report.summary,
       findings: report.findings || [],
       boundary: report.boundary || null,
+      from: report.from || null,
+      to: report.to || null,
       epistemic: 'observed',
       rank: report.rank ?? null,
     })),

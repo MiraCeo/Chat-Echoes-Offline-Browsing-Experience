@@ -39,11 +39,22 @@ async function exportLayer(root, out, layer, group) {
     return { name: 'profile', file: 'profile.md', schema: 'markdown', description: '一页纸：我是谁 / 在手的事 / 等着的事 / 近期变化 + 主线 + 未决 + 不要擅自补全 + 社区报告 + 短版（另出 brief.md）' };
   }
   if (layer === 'l5') {
-    const from = join(source, `source/global/l5-${group}.json`);
-    if (!existsSync(from)) return null;
-    const tree = JSON.parse(await readFile(from, 'utf8'));
-    await cp(from, join(out, 'l5.json'));
-    return { name: 'l5', file: 'l5.json', schema: 'ceobe.l5-tree/1', nodes: tree.nodes?.length || 0, edges: tree.edges?.length || 0, description: '跨会话事件树：节点带时间窗与来源，边带类型与有效期' };
+    // 导出「带时间窗和信念字段」的那棵树，不是 raw 组内树：raw 树没有
+    // valid_at / invalid_at / support，接手的模型无法判断哪条已被推翻。
+    const viewPath = join(root, 'data/private/memory-kernel/memory-view.json');
+    let tree = null;
+    if (existsSync(viewPath)) {
+      const view = JSON.parse(await readFile(viewPath, 'utf8'));
+      const derived = view?.global?.tree_data;
+      if (derived?.nodes?.length) tree = derived;
+    }
+    if (!tree) {
+      const from = join(source, `source/global/l5-${group}.json`);
+      if (!existsSync(from)) return null;
+      tree = JSON.parse(await readFile(from, 'utf8'));
+    }
+    await writeFile(join(out, 'l5.json'), JSON.stringify(tree, null, 2) + '\n', 'utf8');
+    return { name: 'l5', file: 'l5.json', schema: 'ceobe.l5-tree/1', nodes: tree.nodes?.length || 0, edges: tree.edges?.length || 0, description: '跨会话事件树：节点带 valid_at / invalid_at / superseded_by 与 support，边带类型与有效期' };
   }
   if (layer === 'communities') {
     const dir = join(source, 'communities');
@@ -77,7 +88,7 @@ async function exportLayer(root, out, layer, group) {
     if (!existsSync(from)) return null;
     const index = JSON.parse(await readFile(from, 'utf8'));
     await cp(from, join(out, 'search.json'));
-    return { name: 'search', file: 'search.json', schema: 'ceobe.memory-search/1', docs: index.docs?.length || 0, description: '统一检索索引（记忆 + 文件/图片），BM25 倒排' };
+    return { name: 'search', file: 'search.json', schema: 'ceobe.memory-search/1', docs: index.docs?.length || 0, description: '统一检索索引（记忆 + 文件/图片），BM25 倒排；docs[].text 是 200 字摘要片段，docs[].length 记全文长度，细节请回到 l5 / communities' };
   }
   if (layer === 'images') {
     const from = join(source, 'image-descriptions.json');
