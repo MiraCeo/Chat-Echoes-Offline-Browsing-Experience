@@ -27,6 +27,37 @@ const readJson = async (path, fallback = null) => {
 
 const BLOCK_LABELS = { who: '我是谁', doing: '在手的事', waiting: '等着的事', changes: '近期变化' };
 
+/**
+ * 项目边界：这个项目「不是什么」、别用什么标准衡量它。
+ * 一个组的 L3 只登记自己那几段，可简吧这类跨组项目在别的组里，所以按组遍历、
+ * 按 id 去重——接手的模型不该因为项目不在本组就少了这把尺子。
+ */
+async function collectProjectBoundaries(root, group, ownL3) {
+  const source = sourceRoot(root);
+  const seen = new Map();
+  const groups = [group, ...GROUP_ORDER.filter(id => id !== group)];
+  for (const id of groups) {
+    const l3 = id === group ? ownL3 : await readJson(join(source, `overlay/l3-${id}.v2.json`));
+    for (const project of l3?.projects || []) {
+      if (!project.boundary || seen.has(project.id)) continue;
+      seen.set(project.id, {
+        id: project.id,
+        label: project.label,
+        kind: project.kind,
+        kind_note: project.kind_note || null,
+        status: project.status || null,
+        group: id,
+        boundary: project.boundary,
+        boundary_note: project.boundary_note || null,
+        evidence: (project.boundary_evidence || []).map(item => `${String(item.session_id).slice(0, 8)} 第 ${item.rounds?.[0]}–${item.rounds?.[1]} 轮`),
+      });
+    }
+  }
+  return [...seen.values()];
+}
+
+const GROUP_ORDER = ['gq', 'g1', 'g-early', 'lm'];
+
 // 认知标签：出处回答「哪来的」，标签回答「这算事实还是推断」。
 // L3.1 的 status 只有 current / unresolved / historical，映射到三档。
 const EPISTEMIC = { current: 'stated', unresolved: 'unverified', historical: 'stated' };
@@ -91,6 +122,7 @@ export async function assembleProfile(root, { group = 'g1', topReports = 12, rec
     coverage: bank?.coverage || null,
     blocks,
     mainlines,
+    projects: await collectProjectBoundaries(root, group, l3),
     open: (tree?.open || []).slice(0, 20),
     // 显式否定知识：事实可以引用，但不能从它推出更强的结论。
     do_not_infer: (tree?.nodes || [])
@@ -121,6 +153,7 @@ export function checkProfile(markdown) {
   if (!markdown.includes('## 当前主线')) issues.push('缺少「当前主线」小节');
   if (!markdown.includes('## 未决清单')) issues.push('缺少「未决清单」小节');
   if (!markdown.includes('## 不要擅自补全')) issues.push('缺少「不要擅自补全」小节');
+  if (!markdown.includes('## 项目边界')) issues.push('缺少「项目边界」小节');
   if (!markdown.includes('## 短版')) issues.push('缺少「短版」小节');
   if (!/出处[:：]/.test(markdown)) issues.push('没有任何出处标注');
   if (!/\[(自述|观察|待核实)\]/.test(markdown)) issues.push('没有任何认知标签（[自述]/[观察]/[待核实]）');
