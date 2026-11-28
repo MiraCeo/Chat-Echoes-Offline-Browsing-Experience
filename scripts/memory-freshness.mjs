@@ -11,12 +11,12 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 
-export const GROUP_IDS = ['gq', 'g1', 'g-early', 'g-oct'];
+export const GROUP_IDS = ['gq', 'g1', 'g-early', 'lm'];
 export const GROUP_LABELS = {
   gq: '国庆组',
-  g1: '01–07 序列',
+  g1: '01–10 组',
   'g-early': '早期账号',
-  'g-oct': '十月账号',
+  lm: 'LM 组',
 };
 
 /** Files whose hash the import manifest records; a change here means the view is stale. */
@@ -26,7 +26,7 @@ export const KEY_FILES = [
   'overlay/l3-gq.v2.json',
   'overlay/l3-g1.v2.json',
   'overlay/l3-g-early.v2.json',
-  'overlay/l3-g-oct.v2.json',
+  'overlay/l3-lm.v2.json',
   'global/overview-v2.md',
   'global/tree.json',
 ];

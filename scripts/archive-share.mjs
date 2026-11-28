@@ -7,6 +7,7 @@ import { downloadResources, resourceMatches, collectResources } from './archive-
 import { exportConversationMarkdown } from './export-conversation-markdown.mjs';
 import { parseRetryAfter } from './import-throttle.mjs';
 import { resolveShareResources } from './resolve-share-resources.mjs';
+import { inferTimeFromHeader } from './share-time-infer.mjs';
 import { requireSource } from './sources/registry.mjs';
 import { assertSnapshotTarget, formatSnapshotPlan, planSnapshot } from './archive-guard.mjs';
 
@@ -158,6 +159,14 @@ conversation.import_report.complete_offline_archive = conversation.resources.eve
   conversation.completeness?.structured_payload?.status === 'usable';
 // 协议 2 没有时间戳；把页面顶部的相对时间留作提示（不是事实时间）。
 if (headerTime) conversation.header_time = headerTime;
+// 会话与消息都没有时间戳时，用相对时间 + 抓取时间推一个大致时刻。
+// 结果显式标成 inferred，下游（时间轴）用它排序、但不当成事实。
+if (headerTime && !conversation.created_at) {
+  const inferred = inferTimeFromHeader(headerTime, capturedAt);
+  if (inferred) {
+    conversation.inferred_time = { ...inferred, captured_at: capturedAt, source: 'header-relative-time', inferred: true };
+  }
+}
 mark('files-written');
 await writeFile(join(folder, 'conversation.ceobe.json'), JSON.stringify(conversation, null, 2));
 await writeFile(join(folder, 'conversation.md'), exportConversationMarkdown(conversation, { timestamps: true }), { flag: 'wx' });

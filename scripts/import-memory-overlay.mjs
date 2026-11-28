@@ -18,12 +18,12 @@ const option = name => {
 };
 const source = resolve(option('--source') || process.env.CEOBE_MEMORY_SOURCE || join(projectRoot, 'data/private/memory-kernel/source'));
 const target = join(projectRoot, 'data/private/memory-kernel/memory-view.json');
-const groupIds = ['gq', 'g1', 'g-early', 'g-oct'];
+const groupIds = ['gq', 'g1', 'g-early', 'lm'];
 const groupLabels = {
   gq: '国庆组',
   g1: '01–10 组',
   'g-early': '早期账号',
-  'g-oct': '十月账号',
+  lm: 'LM 组',
 };
 const blockOrder = ['who', 'doing', 'waiting', 'changes'];
 const blockLabels = { who: '我是谁', doing: '在手的事', waiting: '等着的事', changes: '近期变化' };
@@ -45,7 +45,14 @@ const archive = await readJson(join(projectRoot, 'archive/library.ceobe.json'));
 const currentIds = new Set((archive.conversations || []).map(item => item.id));
 const map = await readJson(await requireFile(join(source, 'overlay/archive-map.json')));
 const sessions = map.sessions || [];
-if (sessions.length !== currentIds.size) throw new Error(`archive-map 会话数 ${sessions.length} 与 archive ${currentIds.size} 不一致`);
+// 已归档但还没接入内核的会话登记在 ungrouped.json 的 pending 里（还没有 L1/L2/L4，
+// 也没定组）。它们不计入四组，只用来解释 archive 比 archive-map 多出来的那几条。
+const ungrouped = await readJson(await requireFile(join(source, 'overlay/ungrouped.json')));
+const pendingIds = new Set((ungrouped.sessions || []).filter(item => item.pending).map(item => item.id));
+const accounted = new Set([...sessions.map(item => item.id), ...pendingIds]);
+if (accounted.size !== currentIds.size || [...currentIds].some(id => !accounted.has(id))) {
+  throw new Error(`archive-map + ungrouped 会话数 ${accounted.size} 与 archive ${currentIds.size} 不一致`);
+}
 // 组内 L5 没有 ts，用会话首条时间 + 轮次偏移补出来（与候选生成同一口径）。
 const sessionTimes = new Map();
 for (const session of sessions) {
@@ -57,14 +64,15 @@ for (const session of sessions) {
   }
 }
 const mapIds = new Set(sessions.map(item => item.id));
-if (mapIds.size !== currentIds.size || [...currentIds].some(id => !mapIds.has(id))) throw new Error('archive-map 与当前 archive 的会话 ID 不一致');
+if ([...currentIds].some(id => !mapIds.has(id) && !pendingIds.has(id))) throw new Error('archive-map 与当前 archive 的会话 ID 不一致');
 const groupCounts = Object.fromEntries(groupIds.map(id => [id, 0]));
 for (const session of sessions) {
   if (!groupIds.includes(session.group)) throw new Error(`未知分组：${session.id} -> ${session.group}`);
   groupCounts[session.group] += 1;
 }
-const ungrouped = await readJson(await requireFile(join(source, 'overlay/ungrouped.json')));
-if (Number(ungrouped.count) !== 0) throw new Error(`当前接入假定 0 个未分组，实际 ${ungrouped.count}`);
+if (Number(ungrouped.count) !== (ungrouped.sessions || []).length) {
+  throw new Error(`ungrouped.count ${ungrouped.count} 与 sessions ${(ungrouped.sessions || []).length} 不一致`);
+}
 
 const l3Global = await readJson(await requireFile(join(source, 'overlay/l3-global.v2.json')));
 if (l3Global.scope?.id !== 'global') throw new Error('l3-global 的 scope 不是 global');

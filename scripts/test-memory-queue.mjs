@@ -31,18 +31,18 @@ try {
 
   await write(join(source, 'overlay/archive-map.json'), {
     sessions: [{ id: A, short: 'aaaaaaaa', title: '旧会话', group: 'g1', rounds: 10 }],
-    counts: { total: 1, gq: 0, g1: 1, 'g-early': 0, 'g-oct': 0 },
-    rounds_by_group: { gq: 0, g1: 10, 'g-early': 0, 'g-oct': 0 },
+    counts: { total: 1, gq: 0, g1: 1, 'g-early': 0, lm: 0 },
+    rounds_by_group: { gq: 0, g1: 10, 'g-early': 0, lm: 0 },
   });
   await write(join(source, 'overlay/l3-g1.v2.json'), { coverage: { sessions: 1, rounds: 10, session_ids: [A], evidence_session_ids: [A] } });
   await write(join(source, 'overlay/l3.1-g1.v2.json'), { coverage: { sessions: 1, rounds: 10 } });
   await write(join(source, 'overlay/l3-global.v2.json'), { coverage: { sessions: 1, rounds: 10, session_ids: [A] } });
-  for (const id of ['gq', 'g-early', 'g-oct']) {
+  for (const id of ['gq', 'g-early', 'lm']) {
     await write(join(source, `overlay/l3-${id}.v2.json`), { coverage: { sessions: 0, rounds: 0, session_ids: [] } });
   }
   await write(join(source, 'ceobe-index.json'), {
     sessions: [{ id: A, short_id: 'aaaaaaaa', title: '旧会话', group: 'g1', rounds: 10, layers: { l2: { path: `inbox/memory/${A}.md`, chars: 100 } } }],
-    counts: { sessions: 1, rounds: 10, gq: 0, g1: 1, 'g-early': 0, 'g-oct': 0 },
+    counts: { sessions: 1, rounds: 10, gq: 0, g1: 1, 'g-early': 0, lm: 0 },
   });
   await write(join(source, 'inbox/manifest.json'), { conversations: [{ id: A, title: '旧会话', rounds: 10, turns: 20 }] });
   await write(join(source, `inbox/conversations/${A}.md`), '# 旧会话\n');

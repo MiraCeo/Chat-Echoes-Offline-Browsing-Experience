@@ -228,7 +228,7 @@ export async function register(queue, root = projectRoot) {
 
   // 计数与 L3 coverage 一律从 sessions 重算，避免手改漏项。
   archiveMap.counts.total = archiveMap.sessions.length;
-  for (const id of ['gq', 'g1', 'g-early', 'g-oct']) {
+  for (const id of ['gq', 'g1', 'g-early', 'lm']) {
     archiveMap.counts[id] = archiveMap.sessions.filter(item => item.group === id).length;
     archiveMap.rounds_by_group[id] = archiveMap.sessions
       .filter(item => item.group === id)
@@ -241,7 +241,7 @@ export async function register(queue, root = projectRoot) {
   index.counts.l1 = index.sessions.length;
   index.counts.l2 = index.sessions.length;
   index.counts.l4 = index.sessions.length;
-  for (const id of ['gq', 'g1', 'g-early', 'g-oct']) {
+  for (const id of ['gq', 'g1', 'g-early', 'lm']) {
     index.counts[id] = index.sessions.filter(item => item.group === id).length;
   }
   index.counts.staging = index.sessions.filter(item => item.staging).length;
@@ -270,7 +270,7 @@ export async function register(queue, root = projectRoot) {
   const globalPath = join(source, 'overlay/l3-global.v2.json');
   const globalL3 = await readJson(globalPath);
   if (globalL3?.coverage) {
-    const groups = ['gq', 'g1', 'g-early', 'g-oct'];
+    const groups = ['gq', 'g1', 'g-early', 'lm'];
     const totalSessions = archiveMap.sessions.length;
     const totalRounds = archiveMap.sessions.reduce((sum, item) => sum + (item.rounds || 0), 0);
     globalL3.coverage.sessions = totalSessions;

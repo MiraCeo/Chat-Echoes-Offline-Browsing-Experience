@@ -53,7 +53,7 @@ async function fixture(options = {}) {
     await write(join(source, `memory/${session.id}.md`), '# L2\n\n内容');
     await write(join(source, `events/${session.id}.json`), '{"nodes":[]}');
   }
-  for (const group of ['gq', 'g1', 'g-early', 'g-oct']) {
+  for (const group of ['gq', 'g1', 'g-early', 'lm']) {
     const ids = sessions.filter(session => session.group === group).map(session => session.id);
     await write(join(source, `overlay/l3-${group}.v2.json`), JSON.stringify({
       scope: { id: group }, as_of: '2026-10-13',
@@ -69,7 +69,7 @@ async function fixture(options = {}) {
     edges: [],
   }));
   await write(join(source, 'global/threads/线一.md'), '# 线一\n\n' + '内容'.repeat(200));
-  const groupCounts = Object.fromEntries(['gq', 'g1', 'g-early', 'g-oct']
+  const groupCounts = Object.fromEntries(['gq', 'g1', 'g-early', 'lm']
     .map(group => [group, sessions.filter(session => session.group === group).length]));
   await write(join(source, 'ceobe-index.json'), JSON.stringify({
     counts: {

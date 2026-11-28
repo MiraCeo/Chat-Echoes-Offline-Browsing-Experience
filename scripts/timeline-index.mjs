@@ -71,6 +71,21 @@ export function conversationTimeline(conversation) {
     const day = localDay(seconds);
     days[day] = (days[day] || 0) + 1;
   });
+  // 整场会话都没有时间戳时（协议 2 的分享页），退回到抓取时从页面相对时间推出的
+  // 大致时刻。标 inferred，页面据此提示「时间由页面显示反推」。
+  let inferred = false;
+  if (first == null && conversation.inferred_time?.at) {
+    const seconds = Math.floor(new Date(conversation.inferred_time.at).getTime() / 1000);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      first = seconds;
+      last = seconds;
+      firstMessage = lastMessage = null;
+      const day = localDay(seconds);
+      days[day] = (days[day] || 0) + 1;
+      inferred = true;
+      undated = 0;
+    }
+  }
   const models = [...modelCounts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([model]) => model);
@@ -79,6 +94,9 @@ export function conversationTimeline(conversation) {
     last,
     first_message_id: firstMessage,
     last_message_id: lastMessage,
+    inferred,
+    inferred_basis: inferred ? conversation.inferred_time.basis : null,
+    inferred_header: inferred ? conversation.inferred_time.header : null,
     turns,
     rounds,
     undated,

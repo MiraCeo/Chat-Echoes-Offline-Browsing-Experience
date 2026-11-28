@@ -175,7 +175,14 @@
         when = document.createElement('time');
         when.className = 'ceobe-timeline-when';
         when.dateTime = new Date(item.first * 1000).toISOString();
-        when.textContent = rangeLabel(item.first, item.last);
+        // 协议 2 的分享页不带时间戳，这里的日期是从页面顶部相对时间反推的。
+        if (item.inferred) {
+          when.dataset.inferred = '';
+          when.title = `时间由页面显示「${item.inferred_header || ''}」反推，不是原始时间戳`;
+          when.textContent = `${rangeLabel(item.first, item.last)}（推断）`;
+        } else {
+          when.textContent = rangeLabel(item.first, item.last);
+        }
       }
       const turns = document.createElement('span');
       turns.className = 'ceobe-timeline-turns';
@@ -207,7 +214,9 @@
       const displayTitle = titleChars.length > 15
         ? titleChars.slice(0, 15).join('') + '…'
         : fullTitle;
-      const when = undated ? '时间未知' : rangeLabel(item.first, item.last);
+      const when = undated
+        ? '时间未知'
+        : item.inferred ? `${rangeLabel(item.first, item.last)}（推断）` : rangeLabel(item.first, item.last);
       const ai = aiOf(item);
       const models = Array.isArray(item.models) ? item.models.filter(Boolean) : [];
       const primaryModel = item.primary_model || models[0] || '';

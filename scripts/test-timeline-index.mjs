@@ -50,7 +50,17 @@ assert.equal('title' in index.conversations[0], false, 'titles stay in chats.jso
 
 // 空会话也要有确定结构。
 const empty = buildTimelineIndex([{ id: 'empty', conversation: { ...conversation, messages: {}, linear_message_ids: [] } }]);
-assert.deepEqual(empty.conversations[0], { id: 'empty', first: null, last: null, first_message_id: null, last_message_id: null, turns: 0, rounds: 0, undated: 0, days: {}, models: [], primary_model: '', user_chars: 0, assistant_chars: 0 });
+assert.deepEqual(empty.conversations[0], { id: 'empty', first: null, last: null, first_message_id: null, last_message_id: null, inferred: false, inferred_basis: null, inferred_header: null, turns: 0, rounds: 0, undated: 0, days: {}, models: [], primary_model: '', user_chars: 0, assistant_chars: 0 });
+
+// 整场没有时间戳、但有页面相对时间反推值时，用它排序并标 inferred。
+const inferredEntry = buildTimelineIndex([{
+  id: 'inferred',
+  conversation: { ...conversation, messages: {}, linear_message_ids: [], inferred_time: { at: '2026-11-27T08:30:00.000Z', header: '周五 16:30', basis: 'weekday', inferred: true } },
+}]);
+assert.equal(inferredEntry.conversations[0].inferred, true);
+assert.equal(inferredEntry.conversations[0].inferred_header, '周五 16:30');
+assert.equal(inferredEntry.conversations[0].first, Math.floor(Date.parse('2026-11-27T08:30:00.000Z') / 1000));
+assert.equal(inferredEntry.conversations[0].undated, 0, '反推过的时间不再算无日期');
 
 const root = await mkdtemp(join('data/private', 'timeline-index-'));
 try {

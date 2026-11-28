@@ -61,7 +61,7 @@ const keyFiles = [
   'overlay/l3-gq.v2.json',
   'overlay/l3-g1.v2.json',
   'overlay/l3-g-early.v2.json',
-  'overlay/l3-g-oct.v2.json',
+  'overlay/l3-lm.v2.json',
   'global/overview-v2.md',
   'global/tree.json',
 ];
