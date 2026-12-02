@@ -46,10 +46,10 @@ try {
     delta: document.querySelector('.ceobe-memory-delta summary')?.textContent,
   }));
   assert.match(g1memory.status, /10 个会话/);
-  assert.match(g1memory.status, /截至 2026-10-28/);
-  assert.equal(g1memory.mainlines, 5, 'g1 应显示 5 条主线');
+  assert.match(g1memory.status, /截至 2026-11-12/);
+  assert.equal(g1memory.mainlines, 6, 'g1 应显示 6 条主线');
   assert.match(g1memory.themes.join(' '), /设计心理学/);
-  assert.match(g1memory.delta || '', /5 项/);
+  assert.match(g1memory.delta || '', /18 项/);
 
   await page.goto(base + 'memory.html?group=g-early', { waitUntil: 'networkidle' });
   await page.waitForSelector('.ceobe-memory-block');
