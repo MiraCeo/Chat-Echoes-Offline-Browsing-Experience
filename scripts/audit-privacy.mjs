@@ -32,7 +32,8 @@ async function walk(dir, out = []) {
 const files = (await walk(projectRoot)).map(path => relative(projectRoot, path).replaceAll('\\', '/'));
 
 // 1. 具体的 ChatGPT 分享链接（1111… 这类合成 ID 不算）。
-const SYNTHETIC = /^(11111111-1111-4111-8111-111111111111|12345678-1234-4123-8123-123456789abc)$/;
+//    合成 ID 的统一前缀是 11111111-1111-4111-8111-，后面跟序号或全 1。
+const SYNTHETIC = /^(11111111-1111-4111-8111-\d{12}|12345678-1234-4123-8123-123456789abc)$/;
 for (const file of files.filter(name => /\.(mjs|js|py|json|md|html)$/.test(name))) {
   const text = await readFile(join(projectRoot, file), 'utf8').catch(() => '');
   for (const match of text.matchAll(/chatgpt\.com\/share\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/g)) {
