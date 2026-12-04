@@ -99,6 +99,20 @@ threads.md / profile.md
 
 每份都写清输入路径、输出路径、提示词、校验器和该层的硬约束。派发时直接读文件，不用现写。
 
+### `--normalize`
+
+判断步骤跑完后，把 L1 / L2 / L4 里那四个「必须与 manifest 逐字一致」的字段对齐：
+
+- L1 的 `source.source_hash` / `source.last_message_id`；
+- L2 frontmatter 的 `source_hash` / `last_message_id` / `rounds` / `turns`；
+- L4 的 `source_hash` / `last_message_id` / `rounds`。
+
+只改这几个字段，不动正文；幂等，已经一致时输出「没有要改的」。
+
+**为什么需要它**：子代理各写各的哈希，是这套流程最常见的失败原因——三个文件里
+任何一个 `source_hash` 差一点，`validate-output` / `validate-memory` /
+`validate-events` 就会一起报错，而报错信息看着像内容问题。
+
 ### `--verify`
 
 检查判断步骤的产物：
@@ -119,7 +133,7 @@ const results = await parallel(tasks.map(task => () => agent(task.prompt, { labe
 return results.map((result, index) => ({ name: tasks[index].name, ok: Boolean(result) }));
 ```
 
-把文件内容交给 `workflow` 工具，子代理会并行跑完所有判断步骤。**这是人工介入最少的一档**：一条 `--apply` + 一次 workflow 调用 + 一条 `--verify` + 一条 `--finalize`。
+把文件内容交给 `workflow` 工具，子代理会并行跑完所有判断步骤。**这是人工介入最少的一档**：一条 `--apply` + 一次 workflow 调用 + 一条 `--normalize` + 一条 `--verify` + 一条 `--finalize`。
 
 ## 人工还剩什么
 
@@ -129,14 +143,15 @@ return results.map((result, index) => ({ name: tasks[index].name, ok: Boolean(re
 | L5 归并 | 「是不是同一件事」要语义判断 |
 | 分册 | 要判断「哪一步改了方向」 |
 | profile | 要判断「什么值得写进一页纸」 |
+| L3/L3.1 正文与 `as_of` | 工单只提示「as_of 落后到哪天」，正文要人写 |
 
-**从 20 次降到 5 次**：1 条 `--apply` + 3 次子代理派发（L1/L2、L4、L5）+ 1 次分册/profile。
+**从 20 次降到 5 次**：`--apply` → `--prompts`/`--workflow` → 派子代理 → `--normalize` → `--verify` → `--finalize`。
 
 ## 已知边界
 
-1. **`source_hash` 必须是会话原文的哈希**，不是 L2 的。L1/L2/L4 三处的 `source_hash` 都要和 manifest 一致，否则 `validate-output` / `validate-memory` / `validate-events` 全报错。
+1. **`source_hash` 必须是会话原文的哈希**，不是 L2 的。L1/L2/L4 三处的 `source_hash` 都要和 manifest 一致——`--normalize` 会替你收口。
 2. **协议 2 的会话没有真实时间戳**，`first` / `last` 从 L2 frontmatter 读（子代理推断的日期），不是 archive 的 `created_at`。
-3. **`--apply` 不写 L3/L3.1 的正文**（threads / blocks），只写 coverage。正文要人写。
+3. **`--apply` 不写 L3/L3.1 的正文**（threads / blocks），只写 coverage。正文要人写；`plan` 会在 `docs` 里报一条 `as-of` 待办，告诉你分块落后到哪天。
 4. **L5 归并的工单不指定「合并哪几组」**——那是判断，工单只给输入输出和提示词。
 
 ## 验收

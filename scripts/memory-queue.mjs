@@ -5,6 +5,8 @@
  *   npm run memory:queue               # 检测 + 生成工单（只读，不写内核）
  *   npm run memory:queue -- --apply    # 执行机械步骤（stage + register）
  *   npm run memory:queue -- --prompts  # 把判断步骤写成可直接派发的提示词
+ *   npm run memory:queue -- --workflow # 生成可直接交给 workflow 工具的脚本
+ *   npm run memory:queue -- --normalize # 判断产物跑完后，把 hash/轮次对齐 manifest
  *   npm run memory:queue -- --verify   # 检查判断步骤的产物是否齐全、是否过校验器
  *   npm run memory:queue -- --finalize # 判断步骤完成后收尾（import + library）
  *
@@ -40,6 +42,29 @@ const writeJson = async (path, value) => {
   await writeFile(path, JSON.stringify(value, null, 2) + '\n', 'utf8');
 };
 const sha256 = async path => 'sha256:' + createHash('sha256').update(await readFile(path)).digest('hex');
+
+/** L3.1 的 as_of 是否落后于该组最新会话的 L2 last。返回一句提示或 null。 */
+async function collectAsOfLag(source, group) {
+  const bank = await readJson(join(source, `overlay/l3.1-${group}.v2.json`));
+  const map = await readJson(join(source, 'overlay/archive-map.json'), { sessions: [] });
+  if (!bank?.as_of) return null;
+  let newest = '';
+  for (const session of map.sessions || []) {
+    if (session.group !== group) continue;
+    for (const dir of ['memory', 'inbox/memory']) {
+      try {
+        const match = (await readFile(join(source, dir, `${session.id}.md`), 'utf8')).match(/^last:\s*(.+)$/m);
+        if (match) {
+          const day = match[1].trim().slice(0, 10);
+          if (day > newest) newest = day;
+          break;
+        }
+      } catch { /* 没有 L2 就跳过 */ }
+    }
+  }
+  if (!newest || newest <= bank.as_of) return null;
+  return `L3.1 的 as_of 是 ${bank.as_of}，但该组最新会话到 ${newest}；把分块推进到 ${newest}（同时更新 delta_from_previous）`;
+}
 
 /** 判断步骤：每个会话三层 + 归并 + 文档。 */
 function judgmentTasks(session) {
@@ -101,6 +126,10 @@ export async function plan(root = projectRoot) {
     docs.push({ id: 'threads', kind: 'judgment', note: '把新会话补进受影响的分册（时间轴 / 判断演变 / 当前状态 / 证据索引）' });
     docs.push({ id: 'profile', kind: 'judgment', note: '重跑 memory:profile --assemble，再让子代理重写 profile' });
   }
+
+  // L3.1 的 as_of 要跟着最新会话走，否则分块会一直落后于报告。
+  const asOfLag = await collectAsOfLag(paths.source, group);
+  if (asOfLag) docs.push({ id: 'as-of', kind: 'judgment', note: asOfLag });
 
   return {
     schema: 'ceobe.memory-queue/1',
@@ -417,8 +446,7 @@ return results.map((result, index) => ({ name: tasks[index].name, ok: Boolean(re
 }
 
 /** 检查判断步骤的产物是否齐全、是否过校验器。 */
-export async function verify(queue, root = projectRoot) {
-  const source = join(root, 'data/private/memory-kernel/source');
+export async function verify(queue, root = projectRoot) {  const source = join(root, 'data/private/memory-kernel/source');
   const missing = [];
   const passed = [];
   const failed = [];
@@ -446,6 +474,78 @@ function validatorArgs(task, output) {
   if (task.id === 'l1') return ['--input', 'inbox', '--output', 'inbox/output'];
   if (task.id === 'l2') return ['--input', 'inbox', '--memory', 'inbox/memory'];
   return ['--input', 'inbox', '--events', 'inbox/events'];
+}
+
+/**
+ * 判断步骤跑完后，把 L1/L2/L4 里那四个「必须与 manifest 逐字一致」的字段对齐。
+ *
+ * 子代理各写各的：L1 的 source_hash、L2 frontmatter 的 source_hash/rounds、
+ * L4 的 source_hash/rounds 经常和 manifest 差一点点，校验器就会拦下来。
+ * 这一步只改这几个字段，不动正文。
+ */
+export async function normalize(queue, root = projectRoot) {
+  const source = join(root, 'data/private/memory-kernel/source');
+  const manifest = JSON.parse(await readFile(join(source, 'inbox/manifest.json'), 'utf8'));
+  const byId = new Map((manifest.conversations || []).map(item => [item.id, item]));
+  const changed = [];
+
+  for (const session of queue.sessions) {
+    const meta = byId.get(session.id);
+    if (!meta) continue;
+
+    // L1
+    const l1Path = join(source, 'inbox/output', session.id + '.json');
+    if (existsSync(l1Path)) {
+      const l1 = JSON.parse(await readFile(l1Path, 'utf8'));
+      const before = JSON.stringify({ h: l1.source?.source_hash, m: l1.source?.last_message_id });
+      l1.source = l1.source || {};
+      l1.source.source_hash = meta.source_hash;
+      l1.source.last_message_id = meta.last_message_id;
+      if (JSON.stringify({ h: l1.source.source_hash, m: l1.source.last_message_id }) !== before) {
+        await writeFile(l1Path, JSON.stringify(l1, null, 2) + '\n', 'utf8');
+        changed.push(`${session.short} L1`);
+      }
+    }
+
+    // L2 frontmatter
+    const l2Path = join(source, 'inbox/memory', session.id + '.md');
+    if (existsSync(l2Path)) {
+      const text = await readFile(l2Path, 'utf8');
+      const head = text.match(/^---\n([\s\S]*?)\n---/);
+      if (head) {
+        let front = head[1];
+        const set = (key, value) => {
+          const line = new RegExp(`^${key}:.*$`, 'm');
+          front = line.test(front) ? front.replace(line, `${key}: ${value}`) : `${front}\n${key}: ${value}`;
+        };
+        set('source_hash', meta.source_hash);
+        set('last_message_id', meta.last_message_id);
+        set('rounds', meta.rounds);
+        set('turns', meta.turns);
+        const next = text.replace(head[0], `---\n${front}\n---`);
+        if (next !== text) {
+          await writeFile(l2Path, next, 'utf8');
+          changed.push(`${session.short} L2`);
+        }
+      }
+    }
+
+    // L4
+    const l4Path = join(source, 'inbox/events', session.id + '.json');
+    if (existsSync(l4Path)) {
+      const l4 = JSON.parse(await readFile(l4Path, 'utf8'));
+      const before = JSON.stringify({ h: l4.source_hash, m: l4.last_message_id, r: l4.rounds });
+      l4.source_hash = meta.source_hash;
+      l4.last_message_id = meta.last_message_id;
+      l4.rounds = meta.rounds;
+      if (JSON.stringify({ h: l4.source_hash, m: l4.last_message_id, r: l4.rounds }) !== before) {
+        await writeFile(l4Path, JSON.stringify(l4, null, 2) + '\n', 'utf8');
+        changed.push(`${session.short} L4`);
+      }
+    }
+  }
+
+  return changed;
 }
 
 const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].replaceAll('\\', '/')}`).href;
@@ -478,6 +578,14 @@ if (isMain) {
     await writeFile(path, body, 'utf8');
     console.log(`已生成 workflow 脚本：${path}`);
     console.log('用 workflow 工具运行它（把文件内容作为 script 传入），子代理会并行跑完所有判断步骤。');
+  } else if (has('--normalize')) {
+    const queue = await plan();
+    const changed = await normalize(queue);
+    if (!changed.length) console.log('四个字段已经一致，没有要改的。');
+    else {
+      console.log(`对齐 ${changed.length} 处：`);
+      for (const item of changed) console.log('  ' + item);
+    }
   } else if (has('--verify')) {
     const queue = await plan();
     const result = await verify(queue);

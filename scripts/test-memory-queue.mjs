@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { plan, prompts, register, stage, verify, workflowScript } from './memory-queue.mjs';
+import { normalize, plan, prompts, register, stage, verify, workflowScript } from './memory-queue.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'ceobe-memory-queue-'));
 const write = async (path, value) => {
@@ -104,7 +104,24 @@ try {
   assert.match(script, /bbbbbbbb-l1/);
   assert.match(script, /l5-group/);
 
-  console.log('PASS memory queue: plan detects new sessions, stage writes manifest, register updates archive-map/index/L3, prompts and verify work');
+  // normalize：把子代理各写各的 hash / 轮次对齐回 manifest（只改头部四个字段）。
+  await write(join(source, `inbox/output/${B}.json`), { id: B, summary: 'x', tags: ['a', 'b', 'c'], status: 'fresh', source: { last_message_id: 'WRONG', source_hash: 'sha256:wrong' }, generator: { model: 'm', prompt_version: 'v', run_id: 'r' }, generated_at: '2026-01-01T00:00:00.000Z' });
+  await write(join(source, `inbox/memory/${B}.md`), '---\nid: ' + B + '\nsource_hash: sha256:wrong\nrounds: 1\n---\n\n# 文档\n');
+  await write(join(source, `inbox/events/${B}.json`), { id: B, source_hash: 'sha256:wrong', last_message_id: 'WRONG', rounds: 1, nodes: [], edges: [] });
+  const normalized = await normalize(queue, root);
+  assert.equal(normalized.length, 3, 'L1/L2/L4 各改一次');
+  const l1After = await read(join(source, `inbox/output/${B}.json`));
+  const manifestEntry = manifest.conversations.find(item => item.id === B);
+  assert.equal(l1After.source.source_hash, manifestEntry.source_hash, 'L1 hash 对齐 manifest');
+  assert.equal(l1After.source.last_message_id, manifestEntry.last_message_id);
+  const l2After = await readFile(join(source, `inbox/memory/${B}.md`), 'utf8');
+  assert.match(l2After, new RegExp(`source_hash: ${manifestEntry.source_hash}`));
+  assert.match(l2After, /rounds: 5/, 'L2 轮次对齐 manifest');
+  const l4After = await read(join(source, `inbox/events/${B}.json`));
+  assert.equal(l4After.rounds, 5, 'L4 轮次对齐 manifest');
+  assert.equal((await normalize(queue, root)).length, 0, '幂等：再跑一次没有改动');
+
+  console.log('PASS memory queue: plan detects new sessions, stage writes manifest, register updates archive-map/index/L3, prompts and verify work, normalize aligns hashes');
 } finally {
   await rm(root, { recursive: true, force: true });
 }
